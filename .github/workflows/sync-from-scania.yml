@@ -1,0 +1,59 @@
+# Keeps `develop` an exact copy of Scania's `develop`.
+# It only ever moves `develop` forward. If `develop` has commits of its own,
+# the job stops with an error and changes nothing.
+
+name: Sync from Scania
+
+on:
+  schedule:
+    - cron: '37 4 * * 1-5' # Weekdays 04:37 UTC (05:37 winter / 06:37 summer in Stockholm)
+  workflow_dispatch: # Adds a "Run workflow" button
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-from-scania
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UPSTREAM: https://github.com/scania-digital-design-system/tegel.git
+    steps:
+      - name: Check that the key exists
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error::The SYNC_TOKEN secret is missing. See the README on this branch."
+            exit 1
+          fi
+
+      - name: Get this fork's develop
+        uses: actions/checkout@v4
+        with:
+          ref: develop
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN }}
+
+      - name: Copy new commits from Scania
+        run: |
+          git fetch --no-tags "$UPSTREAM" develop:refs/remotes/upstream/develop
+
+          own=$(git rev-list --count upstream/develop..HEAD)
+          new=$(git rev-list --count HEAD..upstream/develop)
+
+          if [ "$own" -gt 0 ]; then
+            echo "::error::develop has $own commit(s) that Scania's does not. Nothing was changed."
+            exit 1
+          fi
+
+          if [ "$new" -eq 0 ]; then
+            echo "Already up to date." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git push origin upstream/develop:refs/heads/develop
+          echo "Added $new new commit(s) from Scania." | tee -a "$GITHUB_STEP_SUMMARY"
