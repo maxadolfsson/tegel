@@ -24,10 +24,10 @@ jobs:
     steps:
       - name: Check that the key exists
         env:
-          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          FORK_SYNC_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
         run: |
-          if [ -z "$SYNC_TOKEN" ]; then
-            echo "::error::The SYNC_TOKEN secret is missing. See the README on this branch."
+          if [ -z "$FORK_SYNC_TOKEN" ]; then
+            echo "::error::The FORK_SYNC_TOKEN secret is missing. See the README on this branch."
             exit 1
           fi
 
@@ -36,7 +36,7 @@ jobs:
         with:
           ref: develop
           fetch-depth: 0
-          token: ${{ secrets.SYNC_TOKEN }}
+          token: ${{ secrets.FORK_SYNC_TOKEN }}
 
       - name: Copy new commits from Scania
         run: |
