@@ -1,0 +1,45 @@
+# One-off clean-up of the dry-run branches that Holy Grail left behind.
+# Runs only when someone presses "Run workflow".
+# Deletes only the branches in .github/dry-run-branches.txt, and only if they
+# still point at the commit that was checked. Everything else is left alone.
+
+name: Delete dry-run branches
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Get the list
+        uses: actions/checkout@v4
+
+      - name: Delete the listed branches
+        run: |
+          list=.github/dry-run-branches.txt
+          git ls-remote --heads origin | sed 's#refs/heads/##' | tr '\t' ' ' | sort > /tmp/live
+
+          # Keep only lines where both the name and the commit still match.
+          grep -E '^[0-9a-f]{40} release/tegel@[0-9.]+-dry-run-[0-9]{8}-[0-9]{4}$' "$list" | sort | comm -12 - /tmp/live > /tmp/todo
+          echo "Listed: $(wc -l < "$list"). Unchanged and still there: $(wc -l < /tmp/todo)."
+
+          split -l 40 /tmp/todo /tmp/batch.
+          failed=0
+          for batch in /tmp/batch.*; do
+            [ -e "$batch" ] || continue
+            leases=(); refs=()
+            while read -r sha branch; do
+              leases+=("--force-with-lease=refs/heads/$branch:$sha")
+              refs+=(":refs/heads/$branch")
+            done < "$batch"
+            git push "${leases[@]}" origin "${refs[@]}" || failed=1
+          done
+
+          left=$(git ls-remote --heads origin | grep -c -- '-dry-run-' || true)
+          echo "Dry-run branches left: $left" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $failed
